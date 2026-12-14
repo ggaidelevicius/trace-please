@@ -161,7 +161,7 @@ const instructions =
 const markdown =
   [
     '# File and HTTP benchmarks',
-    'How Trace Please, Pino, and evlog hold up end to end: writing records to a file, and serving HTTP requests with logging turned on. Trace Please appears twice, once with its default TypeScript reporter and once with the optional Rust file writer. For per-operation, heap, and bundle size measurements, see [BENCHMARKS.md](BENCHMARKS.md).',
+    'How Trace Please, Pino, and evlog hold up end to end: writing records to a file, and serving HTTP requests with logging turned on. Trace Please appears twice, once with a custom JSON reporter using the same batched Node file writer as Pino and evlog and once with the optional Rust file writer. For per-operation, heap, and bundle size measurements, see [BENCHMARKS.md](BENCHMARKS.md).',
     env,
     builds,
     outcome,

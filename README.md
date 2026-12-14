@@ -49,7 +49,8 @@ async function uploadPhoto(file) {
   return log.step('storage', saveWithRetry, file)
 }
 
-await log.run('media.upload', uploadPhoto, file)
+// In a CLI, wait for queued output before an uncaught error can exit Node.
+await log.run('media.upload', uploadPhoto, file).finally(() => log.flush())
 ```
 
 There's no logger instance to pass around, no `try`/`catch` added for logging, and no span objects to open and close. `resize`, `saveWithRetry`, and every function they call can use `log.set()`, `log.event()`, and `log.step()` from anywhere, and each call lands on the right step, even across `await` and in parallel. The full source is in [`examples/upload.mjs`](examples/upload.mjs).
@@ -66,9 +67,9 @@ npm install trace-please
 
 **History, not just the final state.** If a payment goes `pending`, then `declined`, then `retrying`, then `successful`, a logger that merges fields ends up with `successful` and loses the interesting part. Here, `set()` keeps the current facts and `event()` keeps the timeline. A retry that recovers still shows the attempt that failed.
 
-**Instrumentation that can't break your app.** Tracing never changes your return values, never swallows or replaces your exceptions, and never runs your function twice. Reporters run after your code returns. A reporter that throws, rejects, or hangs is contained and counted. If capture fails, you get partial data or a no-op handle, never an exception from a logging call.
+**Your code stays in control.** Tracing runs your function once and preserves its result or error. Reporters run later. Trace Please counts reporter exceptions and rejections. If capture fails, you get partial data or a no-op handle.
 
-**Pino-class speed.** On Node 26, Trace Please writes complete trace trees to disk as fast as Pino writes flat JSON lines, serves more HTTP requests per second with logging on, and writes about three times faster than evlog. See [the numbers](#performance), including where Pino still wins.
+**Pino-class speed.** In our Node 26 benchmark with one flat record per operation, Trace Please matched Pino on file throughput and served 3.7% more HTTP requests per second. See [the numbers](#performance), including where Pino still wins.
 
 **Safe defaults.** Common secrets such as `authorization`, `cookie`, `password`, `apiKey`, and `accessToken` are masked at any depth, before a value is stored. Every trace has a memory budget, so a runaway loop can't take the process down with it.
 
@@ -103,7 +104,7 @@ import * as log from 'trace-please'
 const user = await log.run('account.load', loadAccount, userId)
 ```
 
-`log.run(name, fn, ...args)` calls your existing function with the arguments you pass and gives you back exactly what it returns or throws. While `fn` runs, `log.set()`, `log.event()`, and `log.step()` anywhere below it attach to this trace. When `fn` settles, the trace is reported once.
+`log.run(name, fn, ...args)` calls your existing function with the arguments you pass. Both `run()` and `step()` return promises, even for synchronous functions. Awaiting the promise gives you the original result or throws the original error. While `fn` runs, `log.set()`, `log.event()`, and `log.step()` anywhere below it attach to this trace.
 
 The default reporter prints the tree above to your terminal, in color when it's a TTY. To pick what gets printed and where, create a configured logger once and start traces from it. The helper calls stay the same:
 
@@ -136,7 +137,7 @@ node examples/upload.mjs --success   # the retry recovers, and the failed attemp
 
 A few details make these easy to drop into existing code:
 
-- **They're safe to call anywhere.** Outside a trace, `set()` and `event()` do nothing, and `step()` just calls your function. You can instrument a shared helper without worrying about who calls it.
+- **They're safe to call anywhere.** Outside a trace, `set()` and `event()` do nothing and `step()` runs your function without recording it.
 - **A failed step doesn't fail the operation.** `step()` records the error on that step and rethrows it. Catch it and retry, and the trace shows the failed attempt next to the one that worked. The operation only fails if the error leaves `run()`.
 - **Pass the function and its arguments separately.** Write `log.step('resize', resize, file, 480)`, not `log.step('resize', resize(file, 480))`. That way Trace Please can time the call and catch errors it throws synchronously. For methods, pass a closure: `log.step('save', () => db.save(row))`.
 - **Arguments and return values stay private.** Nothing is recorded unless you pass it to `set()` or `event()`.
@@ -409,9 +410,9 @@ Trace Please is designed so that adding it can't make your app worse.
 
 **Guaranteed:**
 
-- Your function runs exactly once, with the arguments you passed, and you get back exactly what it returned or threw.
+- Your function runs once with the arguments you passed. The promise resolves to its result or rejects with the same error.
 - Logging calls never throw. Bad input, unreadable objects, and broken configuration degrade to partial data or a no-op handle. Internal failures are counted in `stats().internalErrors`.
-- Reporters run on a later turn of the event loop, after your code has continued. A reporter that throws, rejects, or never settles can't change your result or delay your request. Its slot in the queue is bounded by `maxPending`.
+- Reporters run on a later turn of the event loop. If a reporter never settles, it holds one of the `maxPending` slots and `flush()` returns `false` on timeout. When the queue fills, Trace Please drops new reports and counts them in `stats().droppedReports`.
 - Memory per operation is bounded by `maxEntries` and `maxBytes`.
 
 **Worth knowing:**
@@ -426,7 +427,7 @@ Trace Please is designed so that adding it can't make your app worse.
 
 ## Performance
 
-All numbers below are from Trace Please 0.1.0 on an Apple M3 Pro running Node 26.8.2, measured against Pino 10.4.0 and evlog 2.40.1. Each logger handles the same `media.upload` operation, and every twentieth operation fails with a stack trace. Every record is read back and verified, so no logger can look faster by dropping work. Across the Node 26 and Node 24 runs, 6,149,120 records were verified and none were dropped.
+The tables show medians from an Apple M3 Pro running Node 26.8.2 with Trace Please 0.1.0, Pino 10.4.0 and evlog 2.40.1. The file and HTTP tests use one flat `media.upload` record per operation. Every twentieth operation fails with a stack trace. Across Node 26 and Node 24, these tests read back and verified all 6,149,120 records with zero drops. The in-memory tests measure successes and failures separately.
 
 **End to end, writing to a file and serving HTTP** (higher is better, except latency):
 
@@ -444,7 +445,7 @@ All numbers below are from Trace Please 0.1.0 on an Apple M3 Pro running Node 26
 | Failure with stack, serialized to JSON | 5.57 µs | **4.85 µs** | 9.11 µs |
 | Browser bundle, gzipped | **5,182 B** | 5,436 B | 14,440 B |
 
-To be fair about it, Pino is a flat logger. In these tests it writes one preassembled object per operation. Trace Please does more for each record: it snapshots fields, masks secrets, keeps a timeline, builds a tree, times every step, and generates a trace ID. It does all that and still matches Pino on disk, edges ahead of it over HTTP, and writes to disk about three times faster than evlog. The file throughput gap between Trace Please and Pino is well within run-to-run variation, so call that one a tie.
+Pino writes one preassembled object. Trace Please snapshots three field updates, checks names for redaction, times the operation and generates a trace ID. The JavaScript implementations share a batched Node file writer. The gap in file throughput between Trace Please and Pino is within run-to-run variation. The nested step and event timings below come from a separate capture test.
 
 Pino is faster where you'd expect. When output is suppressed, a disabled Pino call costs about 0.007 µs against our 0.36 µs, because Trace Please still records in case the operation fails. Pino also leads on Node 24. Capture costs the same there, so the gap comes from serializing our larger reports: 0.76 µs against 1.18 µs in memory, and 748,310 against 605,477 records/s to a file (660,570 with the Rust writer). If you're on Node 24 and throughput is your only concern, Pino is the faster choice.
 

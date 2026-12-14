@@ -1,6 +1,6 @@
 {
   "name": "trace-please",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "One readable trace per operation: steps, timings, facts, retries, and errors, captured automatically for Node.js and browsers.",
   "type": "module",
   "engines": {
