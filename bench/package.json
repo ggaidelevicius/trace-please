@@ -1,0 +1,10 @@
+{
+  "name": "trace-please-bench",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "evlog": "2.40.1",
+    "pino": "10.4.0"
+  }
+}

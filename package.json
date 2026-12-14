@@ -1,0 +1,90 @@
+{
+  "name": "trace-please",
+  "version": "0.1.0",
+  "description": "One readable trace per operation: steps, timings, facts, retries, and errors, captured automatically for Node.js and browsers.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "browser": {
+        "types": "./dist/browser.d.ts",
+        "default": "./dist/browser.js"
+      },
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "default": "./dist/browser.js"
+    },
+    "./rust": {
+      "types": "./dist/rust.d.ts",
+      "default": "./dist/rust.js"
+    },
+    "./http": {
+      "types": "./dist/http.d.ts",
+      "default": "./dist/http.js"
+    }
+  },
+  "files": [
+    "dist",
+    "examples",
+    "BENCHMARKS.md",
+    "RUST-BENCHMARKS.md",
+    "scripts/build-engine.mjs",
+    "engine/Cargo.toml",
+    "engine/Cargo.lock",
+    "engine/src"
+  ],
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.types.json",
+    "test": "npm run build && npm run typecheck && node --test test/*.test.mjs",
+    "demo": "node examples/demo.mjs",
+    "prepack": "npm run build",
+    "demo:async": "node examples/async.mjs",
+    "demo:isolation": "node examples/isolation.mjs",
+    "demo:resize": "node examples/resize.mjs",
+    "bench:install": "npm ci --prefix bench --ignore-scripts --no-audit --no-fund",
+    "bench": "npm run build && node bench/run.mjs",
+    "build:rust": "node scripts/build-engine.mjs",
+    "test:rust": "npm run build:rust && cargo test --locked --manifest-path engine/Cargo.toml && npm test",
+    "demo:rust": "node examples/rust.mjs",
+    "bench:rust": "npm run build && node bench/engine-run.mjs",
+    "bench:capture": "npm run build && node bench/capture-run.mjs",
+    "demo:dx": "node examples/quickstart.mjs",
+    "check:package": "node scripts/check-package.mjs",
+    "release:check": "npm run test:rust && npm run check:package",
+    "prepublishOnly": "npm run release:check"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.0.2"
+  },
+  "author": "Gus Gaidelevicius",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ggaidelevicius/trace-please.git"
+  },
+  "homepage": "https://github.com/ggaidelevicius/trace-please#readme",
+  "bugs": {
+    "url": "https://github.com/ggaidelevicius/trace-please/issues"
+  },
+  "keywords": [
+    "tracing",
+    "structured-logging",
+    "logger",
+    "observability",
+    "async-local-storage",
+    "typescript"
+  ],
+  "bin": {
+    "trace-please-build": "scripts/build-engine.mjs"
+  }
+}
