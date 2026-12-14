@@ -2,7 +2,7 @@
 // No publish command, registry access or install hooks.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -153,6 +153,9 @@ try {
     }
     assert.equal(JSON.parse(readFileSync('out.ndjson','utf8')).name,'rust')
   `)
+  // Pass the exact archive that passed the consumer checks to the separate publish job.
+  const packDir = process.env.TRACE_PLEASE_PACK_DIR
+  if (packDir) copyFileSync(join(dir, tarball), join(packDir, 'trace-please.tgz'))
   console.log(
     tarball,
     'verified offline with Node, browser conditions, strict types, HTTP and an opt-in Rust build.',
